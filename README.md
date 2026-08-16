@@ -20,8 +20,8 @@
 [![Website](https://img.shields.io/badge/🌐-Project_Website_&_Dataset-blue)](https://thermal-affordance.ual.sg)
 [![Blog](https://img.shields.io/badge/📝-Blog_Post-green)](https://sijie-yang.com/blog/2025/thermal-comfort/)
 [![Blog](https://img.shields.io/badge/🔬-Lab_Post-green)](https://ual.sg/post/2025/01/25/new-paper-thermal-comfort-in-sight/)
-[![Model](https://img.shields.io/badge/🤗-HuggingFace_Model-orange)](https://huggingface.co/sijiey/Thermal-Affordance-Model)
 [![Dataset](https://img.shields.io/badge/📊-HuggingFace_Dataset-orange)](https://huggingface.co/datasets/sijiey/Thermal-Affordance-Dataset)
+[![Model](https://img.shields.io/badge/🤗-HuggingFace_Model-yellow)](https://huggingface.co/sijiey/Thermal-Affordance-Model)
 [![License: CC BY 4.0](https://img.shields.io/badge/License-CC_BY_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
 
 </div>
@@ -39,74 +39,79 @@
 
 ## News
 
+- **2026-08-16**: Code 1–5 training notebooks, survey tables, and the two-stage MTNNL weights from this repo.
 - **2025-04-16**: Added UrbanCode integration for thermal comfort prediction.
 - **2025-04-15**: 1st version of Github page updated.
 - **2025-01-22**: Paper available online in Building and Environment journal.
 - **2024-10-12**: 1st version preprint available on arXiv.
 
+## Repository structure
+
+```
+├── code_1_svi_perception_survey_results.ipynb   # Pairwise survey → TrueSkill → training tables
+├── code_2_svi_image_features.ipynb              # 59 image features (or load released Features.csv)
+├── code_3_dataset_splits.ipynb                  # Frozen 60/20/20 and 5-fold splits
+├── code_4_mtnnl_train_predict.ipynb             # Train the two-stage network
+├── code_5_enrm_inference.ipynb                  # Elastic-net inference
+├── scripts/                                     # Shared helpers imported by the notebooks
+├── examples/test_svi_comfort_prediction.ipynb   # Score a folder of SVIs
+├── data/
+│   ├── perception_survey/raw/                   # Pairwise comparisons (Code 1)
+│   ├── perception_survey/ranked/                # TrueSkill μ, σ, 0–5 Score
+│   ├── training_features/                       # Features.csv, svi_scores.csv, splits
+│   └── images/survey/                           # 500 SVIs — Hugging Face, not in git
+└── model_outputs/                               # best_model.pth + training metrics
+```
+
+**Perception dimensions:** `thermal_comfort` (VATA) plus 20 visual-perceptual indicators (`comfort`, `temp_intensity`, `sun_intensity`, …).
+
+Survey images and the Code 4 checkpoint are on Hugging Face ([dataset](https://huggingface.co/datasets/sijiey/Thermal-Affordance-Dataset), [model](https://huggingface.co/sijiey/Thermal-Affordance-Model)). Code 2 / Code 4 download them into `data/images/survey/` and `model_outputs/best_model.pth` (the `.pth` is not in git).
+
+## How the model is trained
+
+1. **Pairwise survey → scores (Code 1).** Each of the 21 dimensions is a set of image-pair choices. TrueSkill turns the full set of pairs into a 0–5 score per image (`ranked/`). Those scores are joined onto the 59 image features to make `svi_scores.csv`.
+2. **Image features (Code 2).** Semantic segmentation, object counts, colour/texture, and scene probabilities (59 columns). The released `Features.csv` can be used as-is.
+3. **Splits (Code 3).** Freeze 60% train / 20% validation / 20% test (seed 42), plus a 5-fold index file.
+4. **MTNNL (Code 4).** ResNet-50 reads the street-view image. Its embedding is concatenated with the 59 image features to predict the 20 VPIs, then image + IF + VPI predict VATA. Training is 40 epochs, batch size 8, Adam 1e-4, combined VPI + VATA MSE. The best validation checkpoint is `model_outputs/best_model.pth`.
+5. **ENRM (Code 5).** Elastic-net on the same table for IF → VATA, VPI → VATA, IF+VPI → VATA, and IF → each VPI.
+
 ## Usage
+
+Each notebook can be run independently. For a full training run, go **1 → 5**:
+
+| Step | Notebook | Role |
+|------|----------|------|
+| 1 | `code_1_svi_perception_survey_results.ipynb` | TrueSkill on `raw/`; write `ranked/` and `TrainingFeatures_*.csv` |
+| 2 | `code_2_svi_image_features.ipynb` | Load or regenerate 59 image features |
+| 3 | `code_3_dataset_splits.ipynb` | Freeze 60/20/20 and 5-fold indices |
+| 4 | `code_4_mtnnl_train_predict.ipynb` | Train / evaluate MTNNL |
+| 5 | `code_5_enrm_inference.ipynb` | ENRM IF / VPI / IF+VPI and IF→VPI |
 
 ### Installation
 
 ```bash
-pip install urbancode
+pip install -r requirements.txt
 ```
 
-### Quick Start: Thermal Comfort Prediction
+Survey images and `best_model.pth` are pulled from Hugging Face the first time you run Code 2 or Code 4.
 
-Here's a simple example of how to predict thermal comfort scores using street view images. You can find the complete example in `examples/test_svi_comfort_prediction.ipynb`:
+### Evaluate the released checkpoint
 
 ```python
-import urbancode as uc
-import pandas as pd
-import os
+from scripts.download import ensure_checkpoint, ensure_survey_images
+from scripts.mtnnl import evaluate_checkpoint
 
-# Set image folder path
-image_folder_path = "./data/sample_images"  # Path to image folder path
-
-# Process images using comfort function
-print("Starting image processing...")
-df = uc.svi.comfort(image_folder_path, mode='folder')
-
-# Save results to CSV file
-output_path = "./data/svi_comfort_prediction_results.csv"
-df.to_csv(output_path, index=False)
-print(f"Results saved to: {output_path}")
-
-# Display results preview
-print("\nResults preview:")
-print(df.head())
+ensure_survey_images()
+ckpt = ensure_checkpoint()
+print(evaluate_checkpoint(ckpt))
 ```
 
-The comfort function returns a DataFrame with the following perception metrics (normalized to 0-5 range):
-- thermal_comfort
-- visual_comfort
-- temp_intensity
-- sun_intensity
-- humidity_inference
-- wind_inference
-- traffic_flow
-- greenery_rate
-- shading_area
-- material_comfort
-- imageability
-- enclosure
-- human_scale
-- transparency
-- complexity
-- safe
-- lively
-- beautiful
-- wealthy
-- boring
-- depressing
-
-For more detailed examples and documentation, please visit the [UrbanCode repository](https://github.com/Sijie-Yang/UrbanCode).
+Set `TRAIN = True` in `code_4_mtnnl_train_predict.ipynb` to train the same two-stage network from `svi_scores.csv` (40 epochs, batch size 8). A shorter walkthrough is in `examples/test_svi_comfort_prediction.ipynb`.
 
 ## Todo
 
-- [x] Update one-click Python plugin for thermal affordance evaluation based on SVI.
-- [ ] Update partial survey results and sample code of this study.
+- [x] Release survey pairwise files, TrueSkill rankings, image-feature tables, and Code 1–5.
+- [x] Host the Code 4 checkpoint on Hugging Face.
 - [ ] Update predicted datasets for 10 southeast asia cities.
 - [ ] Update predicted datasets for 10 global cities.
 - [ ] Update Tutorial on how to download SVIs with ZenSVI and predict thermal affordance with our study.
@@ -127,14 +132,14 @@ There's no clear theoretical framework linking the objective properties of the b
 **Our Response**: We introduce the concept of Thermal Affordance, inspired by Gibson's theory, to describe the inherent capability of a streetscape's configuration to influence thermal comfort.
 
 ### Limited Use of Visual Assessment
-Human visual assessment of streetscapes' thermal properties using SVI is understudied, and methods often lack validation with real-world OTC data.
+Human visual assessment of streetscapes' thermal properties using SVI is understudied.
 
 **Our Response**: We propose the Visual Assessment of Thermal Affordance (VATA) framework, integrating SVI-derived IFs and survey-based VPIs to quantify thermal affordance.
 
 ### Need for a Systematic Workflow
-There's a lack of a robust, replicable workflow integrating multi-source data (SVI, surveys, in-field measurements) for urban-scale OTC evaluation.
+There's a lack of a robust, replicable workflow integrating SVI and perception surveys for urban-scale thermal-affordance modelling.
 
-**Our Response**: The VATA framework provides a data-driven workflow that integrates these sources, enabling validated prediction and inference models for thermal affordance.
+**Our Response**: The VATA framework provides a data-driven workflow from image features and pairwise surveys to a two-stage prediction model and an interpretable inference model.
 
 ## The Idea of Thermal Affordance
 
@@ -173,10 +178,6 @@ The VATA framework addresses the challenges of traditional OTC evaluation. It le
 - A Multi-Task Neural Network Learning (MTNNL) model predicts VATA scores. It uses a two-stage approach: IFs predict VPIs, and then IFs + VPIs predict VATA.
 - An Elastic Net Regression Model (ENRM) is used for inference, revealing the interpretable relationships between specific IFs, VPIs, and the final VATA score.
 
-### Validation
-
-VATA predictions are validated against real-world OTC data collected through field surveys (thermal walks) using metrics like subjective comfort ratings and physiological data (e.g., heart rate).
-
 ## Methodology Summary
 
 <div align="center">
@@ -187,19 +188,14 @@ VATA predictions are validated against real-world OTC data collected through fie
 
 - **Study Area**: Singapore (chosen for its diverse urban forms and consistent tropical climate).
 - **SVI Survey**: 500 representative SVIs (selected via k-means clustering of 92,233 images) were evaluated by 176 participants in an online survey. Participants made pairwise comparisons for VATA and 19 VPIs. TrueSkill algorithm converted comparisons into scores (0-5 scale).
-- **IF Extraction**: 5 categories of IFs (52 sub-features total) were extracted from SVIs using models like DeepLabV3+, ResNet-50, and Faster R-CNN.
-- **Model Training**: MTNNL trained on IFs and VPI scores (60% train, 20% validation, 20% test split).
-- **Inference Modelling**: ENRM trained to understand feature weights and relationships.
-- **Validation**: Compared predicted VATA scores for 43 locations with OTC data (comfort ratings, heart rate, solar intensity, noise, altitude) collected during thermal walks at NUS.
+- **IF Extraction**: 59 image features (segmentation, objects, colour/texture, scene) from each SVI.
+- **Model Training**: MTNNL trained on IFs, the street-view image, and VPI scores (60% train, 20% validation, 20% test).
+- **Inference Modelling**: ENRM on the same table to read feature weights and relationships.
 
 ## Key Results
 
 ### Prediction Model Performance
-The MTNNL model achieved superior performance (Adjusted R² = 0.7316) compared to other machine learning models, demonstrating the effectiveness of the two-stage (IF -> VPI -> VATA) approach.
-
-### Validation Against OTC Data
-- Smoothed VATA scores showed a strong correlation with surveyed comfort ratings along the thermal walk path (Adjusted R² up to 0.75 using a moderate smoothing factor).
-- A multivariate model combining VATA with physiological/environmental data (Heart rate, Solar intensity, Noise, Altitude - HSNA) explained significantly more variance in comfort (Adjusted R² = 0.889) than using IFs + HSNA (Adjusted R² = 0.778) or HSNA alone (Adjusted R² = 0.596).
+The two-stage MTNNL trained in Code 4 reaches test R² **0.724** (MAE 0.395, RMSE 0.504) on the frozen 20% holdout, ahead of the IF-only tabular baselines in the same notebook.
 
 ### VATA Mapping
 <div align="center">
@@ -211,7 +207,7 @@ The MTNNL model achieved superior performance (Adjusted R² = 0.7316) compared t
 We generated a high-resolution map of VATA across Singapore, aggregated into hexagonal units. This map visually identifies areas with high (e.g., parks like Windsor Nature Park, East Coast Park) and low (e.g., parts of Choa Chu Kang) thermal affordance, guiding potential interventions.
 
 ### Inference Model Insights
-The ENRM model (Adjusted R² = 0.744) revealed key factors:
+The ENRM model (IF+VPI Adj R² 0.732 on this training table) revealed key factors:
 
 **Positive Contributors to VATA**:
 - Vegetation
@@ -237,7 +233,7 @@ The ENRM model (Adjusted R² = 0.744) revealed key factors:
 *Figure 13: Discussion of the VATA framework's significance and applications*
 </div>
 
-The VATA framework provides a scalable, cost-effective, and validated method for assessing urban thermal affordance.
+The VATA framework provides a scalable, cost-effective method for assessing urban thermal affordance.
 
 ### Urban Planning Tool
 High-resolution VATA maps help planners identify areas needing improvement and prioritise interventions like adding greenery or shading.
@@ -249,19 +245,34 @@ Inference models reveal which specific streetscape features (IFs) and perceptual
 The framework supports a continuous monitoring cycle, using updated SVI data to refine models and track the impact of interventions over time.
 
 ### Transferability
-While developed for Singapore, the methodology can be adapted to other cities by conducting local surveys and validations.
+While developed for Singapore, the methodology can be adapted to other cities by conducting local surveys.
 
 ## Limitations and Future Directions
 
 1. **Temporal Variance**: Did not account for time-of-day, weather, or seasonal changes in SVI.
-2. **Validation Scope**: Validation was limited to one path; broader validation across diverse locations and microclimates is needed.
-3. **Data Sources**: Could be enhanced by integrating satellite imagery, LST data, or detailed microclimate simulations.
-4. **Survey Limitations**: Online surveys have inherent limitations; incorporating expert assessments could be beneficial.
-5. **Cross-City Validation**: Testing the framework in different climatic and urban contexts is crucial.
+2. **Data Sources**: Could be enhanced by integrating satellite imagery, LST data, or detailed microclimate simulations.
+3. **Survey Limitations**: Online surveys have inherent limitations; incorporating expert assessments could be beneficial.
+4. **Cross-city use**: Testing the framework in different climatic and urban contexts is crucial.
 
 ## Conclusion
 
-This research introduces the novel concept of thermal affordance and the VATA framework for its assessment. By integrating SVI, human perception surveys, machine learning, and field validation, VATA offers a powerful tool to evaluate and improve thermal comfort in urban streetscapes. It provides actionable insights for sustainable urban planning and design, contributing to the creation of more liveable and resilient cities.
+This research introduces the novel concept of thermal affordance and the VATA framework for its assessment. By integrating SVI, human perception surveys, and machine learning, VATA offers a tool to evaluate thermal comfort potential in urban streetscapes and to inform sustainable urban planning and design.
+
+## Citation
+
+Yang S, Chong A, Liu P, Biljecki F (2025): Thermal comfort in sight: Thermal affordance and its visual assessment for sustainable streetscape design. *Building and Environment* 271: 112569. https://doi.org/10.1016/j.buildenv.2025.112569
+
+```bibtex
+@article{yang2025thermal,
+  author  = {Yang, Sijie and Chong, Adrian and Liu, Pengyuan and Biljecki, Filip},
+  title   = {Thermal comfort in sight: Thermal affordance and its visual assessment for sustainable streetscape design},
+  journal = {Building and Environment},
+  volume  = {271},
+  pages   = {112569},
+  year    = {2025},
+  doi     = {10.1016/j.buildenv.2025.112569}
+}
+```
 
 ## License
 

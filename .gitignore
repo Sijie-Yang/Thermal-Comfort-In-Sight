@@ -1,0 +1,25 @@
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+urbancode-env/
+
+# Local / large binaries
+data/images/**/*.jpg
+data/images/**/*.jpeg
+data/images/**/*.png
+data/images/_hf_survey/
+data/singapore_perception_points.gpkg
+data_archive/
+*.pth
+*.pt
+catboost_info/
+model_outputs/logs/
+model_outputs/_smoke/
+model_outputs/.cache/
+
+# Local notes
+INTERVIEW_NOTES_ZH.md
+README-TA.md

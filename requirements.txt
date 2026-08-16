@@ -1,0 +1,12 @@
+pandas
+numpy
+scikit-learn
+trueskill
+tqdm
+torch
+torchvision
+pillow
+matplotlib
+seaborn
+huggingface_hub
+joblib
