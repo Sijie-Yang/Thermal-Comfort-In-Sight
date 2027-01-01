@@ -197,7 +197,7 @@ The VATA framework addresses the challenges of traditional OTC evaluation. It le
 ### Prediction Model Performance
 The two-stage MTNNL trained in Code 4 reaches test R² **0.724** (MAE 0.395, RMSE 0.504) on the frozen 20% holdout, ahead of the IF-only tabular baselines in the same notebook.
 
-> **Note on reported metrics.** This repository is a re-implementation of the pipeline (59 image features, 20 VPIs, a frozen 60/20/20 split). Scores are recomputed from all pairwise comparisons released in [`data/perception_survey/raw/`](data/README.md), which combine two survey batches (5,096 comparisons for thermal comfort and 2,016–2,516 for each other indicator), so the score table is not the one used in the paper. The metrics in this section are the standard MAE, RMSE and R², computed on the same held-out images for every model. They are the reference numbers for this code and are not identical to Table 3 of the paper.
+> **Note on reported metrics.** This repository is a re-implementation of the pipeline (59 image features, 20 VPIs, a frozen 60/20/20 split). Scores are recomputed from all pairwise comparisons released in [`data/perception_survey/raw/`](data/README.md) (5,096 comparisons for thermal comfort and 2,016–2,516 for each other indicator), so the score table is not the one used in the paper. The metrics in this section are the standard MAE, RMSE and R², computed on the same held-out images for every model. They are the reference numbers for this code and are not identical to Table 3 of the paper.
 
 ### VATA Mapping
 <div align="center">
